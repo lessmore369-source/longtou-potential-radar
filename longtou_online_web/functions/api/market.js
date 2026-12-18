@@ -1,7 +1,13 @@
-const EM = "https://push2.eastmoney.com/api/qt/clist/get";
+const EM_HOSTS = [
+  "push2.eastmoney.com",
+  "82.push2.eastmoney.com",
+  "push2delay.eastmoney.com",
+  "push2test.eastmoney.com",
+];
 const EM_EX = "https://push2ex.eastmoney.com";
 const EM_HIS = "https://push2his.eastmoney.com/api/qt/stock/kline/get";
-const UT = "7eea3edcaed734bea9cbfc24409ed989";
+const UT = "bd1d9ddb04089700cf9c27f6f7426281";
+const POOL_UT = "7eea3edcaed734bea9cbfc24409ed989";
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
   "Referer": "https://quote.eastmoney.com/",
@@ -54,11 +60,11 @@ async function fetchJson(url, timeout = 9000) {
     signal: AbortSignal.timeout(timeout),
     cf: { cacheTtl: 12, cacheEverything: true },
   });
-  if (!res.ok) throw new Error(`上游 HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`上游 ${new URL(url).hostname} HTTP ${res.status}`);
   return parseJsonMaybeJsonp(await res.text());
 }
-function clistUrl(params) {
-  const u = new URL(EM);
+function clistUrl(params, host = EM_HOSTS[0]) {
+  const u = new URL(`https://${host}/api/qt/clist/get`);
   const defaults = {
     pn: "1", po: "1", np: "1", fltt: "2", invt: "2", ut: UT,
     fields: "f2,f3,f5,f6,f8,f9,f10,f12,f13,f14,f15,f16,f17,f18,f20,f21",
@@ -69,10 +75,25 @@ function clistUrl(params) {
 function poolUrl(path, date) {
   const u = new URL(`${EM_EX}/${path}`);
   Object.entries({
-    ut: UT, dpt: "wz.ztzt", Pageindex: "0", pagesize: "5000",
+    ut: POOL_UT, dpt: "wz.ztzt", Pageindex: "0", pagesize: "200",
     sort: "fbt:asc", date,
   }).forEach(([k, v]) => u.searchParams.set(k, v));
   return u.toString();
+}
+async function fetchClist(params, timeout = 9000) {
+  const errors = [];
+  for (const host of EM_HOSTS) {
+    try {
+      const payload = await fetchJson(clistUrl(params, host), timeout);
+      if (!payload || !payload.data) {
+        throw new Error(`${host} 返回异常数据结构或 rc=${payload?.rc ?? "未知"}`);
+      }
+      return payload;
+    } catch (error) {
+      errors.push(String(error?.message || error));
+    }
+  }
+  throw new Error(`东方财富行情列表主备节点均不可用：${errors.join("；")}`);
 }
 async function getPool(path, date) {
   const data = await fetchJson(poolUrl(path, date));
@@ -102,10 +123,10 @@ async function mapLimit(items, limit, fn) {
 async function getBoardMembers(board) {
   const bcode = String(board.f12 || "");
   if (!/^BK[0-9A-Za-z]+$/.test(bcode)) return [];
-  const data = await fetchJson(clistUrl({
+  const data = await fetchClist({
     pz: "80", fid: "f3", fs: `b:${bcode}`,
     fields: "f2,f3,f6,f8,f10,f12,f13,f14",
-  }));
+  });
   return asRows(data?.data?.diff).map(r => ({
     code: code6(r.f12), name: String(r.f14 || ""), price: num(r.f2), pct: num(r.f3),
     amount: num(r.f6), turnover: num(r.f8), volume_ratio: num(r.f10), market_id: num(r.f13),
@@ -153,7 +174,7 @@ export async function onRequestGet() {
     }
 
     const [quoteData, downResult, brokenResult] = await Promise.allSettled([
-      fetchJson(clistUrl({
+      fetchClist({
         pz: "6000", fid: "f3",
         fs: "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23",
         fields: "f2,f3,f5,f6,f8,f9,f10,f12,f13,f14,f15,f16,f17,f18,f20,f21",
@@ -198,8 +219,8 @@ export async function onRequestGet() {
 
     // Only the strongest currently visible concepts/industries are expanded to constituents on each request.
     const [conceptResult, industryResult] = await Promise.allSettled([
-      fetchJson(clistUrl({ pz: "12", fid: "f3", fs: "m:90+t:3", fields: "f2,f3,f6,f12,f14" })),
-      fetchJson(clistUrl({ pz: "8", fid: "f3", fs: "m:90+t:1", fields: "f2,f3,f6,f12,f14" })),
+      fetchClist({ pz: "12", fid: "f3", fs: "m:90+t:3", fields: "f2,f3,f6,f12,f14" }),
+      fetchClist({ pz: "8", fid: "f3", fs: "m:90+t:1", fields: "f2,f3,f6,f12,f14" }),
     ]);
     const conceptData = conceptResult.status === "fulfilled" ? conceptResult.value : null;
     const industryData = industryResult.status === "fulfilled" ? industryResult.value : null;
