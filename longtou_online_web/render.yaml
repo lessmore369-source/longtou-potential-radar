@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: longtou-potential-radar
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATA_MODE
+        value: demo
