@@ -178,7 +178,7 @@ export async function onRequestGet() {
         pz: "6000", fid: "f3",
         fs: "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23",
         fields: "f2,f3,f5,f6,f8,f9,f10,f12,f13,f14,f15,f16,f17,f18,f20,f21",
-      })),
+      }),
       getPool("getTopicDTPool", tradeDate),
       getPool("getTopicZBPool", tradeDate),
     ]);
