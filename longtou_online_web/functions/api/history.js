@@ -17,10 +17,18 @@ function secidFor(stock) {
 function metrics(klines) {
   const rows = klines.map(line => String(line).split(",")).filter(x => x.length >= 5).map(x => ({
     date: x[0], open: num(x[1]), close: num(x[2]), high: num(x[3]), low: num(x[4]),
-    pct: num(x[8]), amount: num(x[6]),
+    pct: num(x[8]), amount: num(x[6]), volume: num(x[5]),
   })).filter(x => x.close !== null && x.close > 0).slice(-60);
-  const result = { history_days: rows.length, gain5: null, gain20: null, pos60: null, drawdown20: null };
-  if (rows.length >= 6) result.gain5 = Number(((rows.at(-1).close / rows.at(-6).close - 1) * 100).toFixed(2));
+  const result = { history_days: rows.length, gain5: null, gain20: null, pos60: null, drawdown20: null, volume_ratio_5d: null };
+  if (rows.length >= 6) {
+    result.gain5 = Number(((rows.at(-1).close / rows.at(-6).close - 1) * 100).toFixed(2));
+    const priorVolumes = rows.slice(-6, -1).map(x => x.volume).filter(x => x !== null && x > 0);
+    const currentVolume = rows.at(-1).volume;
+    if (currentVolume !== null && priorVolumes.length) {
+      const avg = priorVolumes.reduce((a, b) => a + b, 0) / priorVolumes.length;
+      if (avg > 0) result.volume_ratio_5d = Number((currentVolume / avg).toFixed(2));
+    }
+  }
   if (rows.length >= 21) result.gain20 = Number(((rows.at(-1).close / rows.at(-21).close - 1) * 100).toFixed(2));
   if (rows.length >= 60) {
     const last = rows.slice(-60);
